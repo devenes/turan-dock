@@ -115,7 +115,7 @@ export const profile = {
   ],
 
   footer: {
-    text: "Designed & built by Enes Turan",
+    text: "",
     repoLabel: "Open Source on GitHub",
     repoUrl: "https://github.com/devenes/turan-dock",
   },

@@ -5,6 +5,7 @@
 
 :root {
   color-scheme: dark;
+  --in-oklab: ;
 
   /* Surfaces & Background */
   --bg-canvas: #060913;
@@ -43,6 +44,12 @@
     "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
 }
 
+@supports (background: linear-gradient(in oklab, white, black)) {
+  :root {
+    --in-oklab: in oklab;
+  }
+}
+
 /* Reset & Box Sizing (NOTE: root font-size intentionally left untouched
    so <meta name="text-scale" content="scale"> and browser preferences scale) */
 *,
@@ -79,43 +86,81 @@ body {
   z-index: 0;
   overflow: hidden;
   pointer-events: none;
+  background-color: var(--bg-canvas);
+}
+
+.aurora-bg::before {
+  content: "";
+  position: absolute;
+  inset: -38%;
   background:
-    radial-gradient(circle at 50% 14%, rgba(56, 189, 248, 0.12), transparent 52%),
-    radial-gradient(circle at 18% 8%, rgba(45, 212, 191, 0.09), transparent 44%),
-    radial-gradient(circle at 84% 86%, rgba(139, 92, 246, 0.11), transparent 48%),
-    var(--bg-canvas);
+    radial-gradient(
+      ellipse 46% 38% at 30% 28% var(--in-oklab),
+      rgba(45, 212, 191, 0.11) 0%,
+      rgba(45, 212, 191, 0.045) 46%,
+      transparent 78%
+    ),
+    radial-gradient(
+      ellipse 50% 42% at 68% 24% var(--in-oklab),
+      rgba(56, 189, 248, 0.12) 0%,
+      rgba(56, 189, 248, 0.05) 46%,
+      transparent 78%
+    ),
+    radial-gradient(
+      ellipse 48% 42% at 62% 72% var(--in-oklab),
+      rgba(139, 92, 246, 0.12) 0%,
+      rgba(139, 92, 246, 0.05) 46%,
+      transparent 78%
+    );
 }
 
 .aurora-orb {
   position: absolute;
   border-radius: 50%;
-  filter: blur(88px);
-  opacity: 0.55;
-  will-change: transform;
+  opacity: 0.82;
 }
 
 .aurora-orb--teal {
-  width: 26rem;
-  height: 26rem;
+  width: clamp(28rem, 60vw, 48rem);
+  height: clamp(22rem, 44vw, 36rem);
   top: -8rem;
-  left: -7rem;
-  background: radial-gradient(circle, rgba(20, 184, 166, 0.34) 0%, transparent 70%);
+  left: -8rem;
+  background: radial-gradient(
+    ellipse closest-side var(--in-oklab),
+    rgba(20, 184, 166, 0.24) 0%,
+    rgba(45, 212, 191, 0.15) 32%,
+    rgba(20, 184, 166, 0.05) 64%,
+    transparent 100%
+  );
 }
 
 .aurora-orb--blue {
-  width: 30rem;
-  height: 30rem;
-  top: 4rem;
-  left: calc(50% - 15rem);
-  background: radial-gradient(circle, rgba(56, 189, 248, 0.22) 0%, transparent 70%);
+  --orb-w: clamp(32rem, 68vw, 54rem);
+  width: var(--orb-w);
+  height: clamp(24rem, 46vw, 38rem);
+  top: 2rem;
+  left: calc(50% - var(--orb-w) / 2);
+  background: radial-gradient(
+    ellipse closest-side var(--in-oklab),
+    rgba(56, 189, 248, 0.22) 0%,
+    rgba(56, 189, 248, 0.13) 32%,
+    rgba(56, 189, 248, 0.045) 64%,
+    transparent 100%
+  );
 }
 
 .aurora-orb--violet {
-  width: 28rem;
-  height: 28rem;
+  width: clamp(30rem, 64vw, 50rem);
+  height: clamp(24rem, 48vw, 38rem);
   bottom: -9rem;
-  right: -7rem;
-  background: radial-gradient(circle, rgba(139, 92, 246, 0.32) 0%, transparent 70%);
+  right: -8rem;
+  background: radial-gradient(
+    ellipse closest-side var(--in-oklab),
+    rgba(139, 92, 246, 0.24) 0%,
+    rgba(167, 139, 250, 0.14) 32%,
+    rgba(139, 92, 246, 0.045) 64%,
+    transparent 100%
+  );
 }
 
 /* Local SVG noise texture for subtle OLED anti-banding tactile depth */
@@ -967,17 +1012,27 @@ dialog::backdrop {
    ========================================================================== */
 
 @media (prefers-reduced-motion: no-preference) {
-  /* 1. Slow ambient gradient orb drift */
+  /* 1. Slow ambient gradient mesh & smooth orbital aurora drift */
+  .aurora-bg::before {
+    animation: aurora-mesh-spin 42s linear infinite;
+  }
+
   .aurora-orb--teal {
-    animation: orb-drift-teal 24s ease-in-out infinite alternate;
+    animation:
+      aurora-orbit-teal 24s linear infinite,
+      aurora-breathe-a 15s ease-in-out infinite alternate;
   }
 
   .aurora-orb--blue {
-    animation: orb-drift-blue 28s ease-in-out infinite alternate;
+    animation:
+      aurora-orbit-blue 28s linear infinite,
+      aurora-breathe-b 19s ease-in-out infinite alternate;
   }
 
   .aurora-orb--violet {
-    animation: orb-drift-violet 26s ease-in-out infinite alternate;
+    animation:
+      aurora-orbit-violet 25s linear infinite,
+      aurora-breathe-c 17s ease-in-out infinite alternate;
   }
 
   /* 2. Profile header upward fade-in */
@@ -1032,19 +1087,88 @@ dialog::backdrop {
   }
 }
 
-@keyframes orb-drift-teal {
-  0% { transform: translate3d(0, 0, 0) scale(1); }
-  100% { transform: translate3d(2.5rem, 2rem, 0) scale(1.08); }
+@keyframes aurora-mesh-spin {
+  0% {
+    transform: rotate(0deg) scale(1);
+  }
+  50% {
+    transform: rotate(180deg) scale(1.08);
+  }
+  100% {
+    transform: rotate(360deg) scale(1);
+  }
 }
 
-@keyframes orb-drift-blue {
-  0% { transform: translate3d(0, 0, 0) scale(1); }
-  100% { transform: translate3d(-2rem, 1.75rem, 0) scale(1.05); }
+@keyframes aurora-orbit-teal {
+  0%, 100% { translate: 0 0; }
+  12.5% { translate: 4vw 8vh; }
+  25% { translate: 12vw 15vh; }
+  37.5% { translate: 20vw 13vh; }
+  50% { translate: 23vw 5vh; }
+  62.5% { translate: 17vw -1vh; }
+  75% { translate: 9vw -2vh; }
+  87.5% { translate: 3vw 1vh; }
 }
 
-@keyframes orb-drift-violet {
-  0% { transform: translate3d(0, 0, 0) scale(1); }
-  100% { transform: translate3d(-2.5rem, -2rem, 0) scale(1.07); }
+@keyframes aurora-orbit-blue {
+  0%, 100% { translate: 0 0; }
+  12.5% { translate: 12.5vw 3vh; }
+  25% { translate: 18vw 10vh; }
+  37.5% { translate: 12.5vw 17vh; }
+  50% { translate: 0vw 14vh; }
+  62.5% { translate: -12.5vw 17vh; }
+  75% { translate: -18vw 10vh; }
+  87.5% { translate: -12.5vw 3vh; }
+}
+
+@keyframes aurora-orbit-violet {
+  0%, 100% { translate: 0 0; }
+  12.5% { translate: -4vw -8vh; }
+  25% { translate: -12vw -16vh; }
+  37.5% { translate: -20vw -15vh; }
+  50% { translate: -24vw -8vh; }
+  62.5% { translate: -19vw -1vh; }
+  75% { translate: -11vw 2vh; }
+  87.5% { translate: -4vw 1vh; }
+}
+
+@keyframes aurora-breathe-a {
+  0% {
+    scale: 1 1;
+    rotate: -6deg;
+    opacity: 0.72;
+  }
+  100% {
+    scale: 1.16 0.94;
+    rotate: 14deg;
+    opacity: 0.96;
+  }
+}
+
+@keyframes aurora-breathe-b {
+  0% {
+    scale: 0.96 1.06;
+    rotate: 8deg;
+    opacity: 0.74;
+  }
+  100% {
+    scale: 1.12 0.92;
+    rotate: -12deg;
+    opacity: 0.94;
+  }
+}
+
+@keyframes aurora-breathe-c {
+  0% {
+    scale: 1.04 0.96;
+    rotate: 10deg;
+    opacity: 0.72;
+  }
+  100% {
+    scale: 0.94 1.14;
+    rotate: -14deg;
+    opacity: 0.96;
+  }
 }
 
 @keyframes ring-spin {
