@@ -496,6 +496,15 @@ body {
   --card-rim: rgba(226, 232, 240, 0.56);
 }
 
+.link-card[data-link-id="bluesky"] {
+  --card-accent: #38bdf8;
+  --card-icon-bg: rgba(14, 165, 233, 0.16);
+  --card-icon-border: rgba(56, 189, 248, 0.46);
+  --card-shadow: rgba(14, 165, 233, 0.32);
+  --card-spot: rgba(56, 189, 248, 0.16);
+  --card-rim: rgba(56, 189, 248, 0.66);
+}
+
 .link-card[data-link-id="github"] {
   --card-accent: #a78bfa;
   --card-icon-bg: rgba(167, 139, 250, 0.15);

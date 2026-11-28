@@ -99,6 +99,13 @@ export const profile = {
       enabled: true,
     },
     {
+      id: "bluesky",
+      label: "Bluesky",
+      url: "https://bsky.app/profile/devenes.bsky.social",
+      icon: "bluesky",
+      enabled: true,
+    },
+    {
       id: "github",
       label: "GitHub",
       url: "https://github.com/devenes",
