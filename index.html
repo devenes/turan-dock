@@ -13,9 +13,12 @@
   <meta name="theme-color" content="#060913">
 
   <link rel="canonical" href="https://devenes.github.io/turan-dock/">
+  <link rel="manifest" href="./manifest.webmanifest">
   <link rel="alternate" type="text/plain" href="./llms.txt" title="LLM Profile Summary">
   <link rel="icon" href="./favicon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" sizes="180x180" href="./apple-touch-icon.png">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 
   <!-- Open Graph -->
   <meta property="og:type" content="website">
@@ -101,8 +104,16 @@
   <div class="page-shell">
     <main class="profile-main" id="main-content">
       <section class="profile-header" aria-labelledby="profile-name">
-        <div class="avatar-frame" id="avatar-frame">
-          <div class="avatar-ring" aria-hidden="true"></div>
+        <button
+          type="button"
+          class="avatar-frame"
+          id="avatar-frame"
+          command="show-modal"
+          commandfor="qr-dialog"
+          aria-label="Share Enes Turan's profile QR code"
+          data-umami-event="Avatar: QR &amp; Share"
+        >
+          <span class="avatar-ring" aria-hidden="true"></span>
           <img
             id="profile-avatar"
             class="profile-avatar"
@@ -112,7 +123,7 @@
             height="116"
             fetchpriority="high"
           >
-        </div>
+        </button>
 
         <h1 id="profile-name" class="profile-name">Enes Turan</h1>
 

@@ -475,9 +475,18 @@ export function encodeQrMatrix(text) {
   return { size, version, mask: bestMask, modules: bestModules };
 }
 
+function isFinderCell(r, c, size) {
+  return (
+    (r < 7 && c < 7) ||
+    (r < 7 && c >= size - 7) ||
+    (r >= size - 7 && c < 7)
+  );
+}
+
 /**
  * Renders a scannable, accessible SVG element for the given URL/text.
- * Includes a mandatory 4-module quiet zone for instant mobile camera recognition.
+ * Includes a mandatory 4-module quiet zone for instant mobile camera recognition,
+ * subtly rounded data modules, and Midnight Aurora accented finder eyes.
  *
  * @param {string} text
  * @param {{ label?: string, margin?: number }} [options]
@@ -500,18 +509,76 @@ export function createQrSvgElement(text, options = {}) {
   );
   svg.classList.add("qr-svg");
 
+  const defs = document.createElementNS(svgNS, "defs");
+  const eyeGrad = document.createElementNS(svgNS, "linearGradient");
+  eyeGrad.setAttribute("id", "qr-aurora-eye");
+  eyeGrad.setAttribute("x1", "0%");
+  eyeGrad.setAttribute("y1", "0%");
+  eyeGrad.setAttribute("x2", "100%");
+  eyeGrad.setAttribute("y2", "100%");
+
+  const stops = [
+    ["0%", "#0d4f5c"],
+    ["50%", "#0c4a6e"],
+    ["100%", "#312e81"],
+  ];
+  for (const [offset, color] of stops) {
+    const stop = document.createElementNS(svgNS, "stop");
+    stop.setAttribute("offset", offset);
+    stop.setAttribute("stop-color", color);
+    eyeGrad.appendChild(stop);
+  }
+  defs.appendChild(eyeGrad);
+  svg.appendChild(defs);
+
   const bg = document.createElementNS(svgNS, "rect");
   bg.setAttribute("width", String(total));
   bg.setAttribute("height", String(total));
-  bg.setAttribute("rx", "2.5");
+  bg.setAttribute("rx", "3");
   bg.setAttribute("fill", "#ffffff");
   svg.appendChild(bg);
 
+  // Draw the three 7x7 finder eyes with crisp rounded rings and deep Aurora centers
+  const finderCorners = [
+    [0, 0],
+    [0, size - 7],
+    [size - 7, 0],
+  ];
+  for (const [top, left] of finderCorners) {
+    const outer = document.createElementNS(svgNS, "rect");
+    outer.setAttribute("x", String(left + margin + 0.5));
+    outer.setAttribute("y", String(top + margin + 0.5));
+    outer.setAttribute("width", "6");
+    outer.setAttribute("height", "6");
+    outer.setAttribute("rx", "1.55");
+    outer.setAttribute("fill", "none");
+    outer.setAttribute("stroke", "#060913");
+    outer.setAttribute("stroke-width", "1");
+    svg.appendChild(outer);
+
+    const inner = document.createElementNS(svgNS, "rect");
+    inner.setAttribute("x", String(left + margin + 2));
+    inner.setAttribute("y", String(top + margin + 2));
+    inner.setAttribute("width", "3");
+    inner.setAttribute("height", "3");
+    inner.setAttribute("rx", "0.85");
+    inner.setAttribute("fill", "url(#qr-aurora-eye)");
+    svg.appendChild(inner);
+  }
+
+  // Draw rounded data modules in a single compact path
+  const pad = 0.04;
+  const rad = 0.24;
+  const edge = 0.44;
   const segments = [];
   for (let r = 0; r < size; r++) {
     for (let c = 0; c < size; c++) {
-      if (modules[r][c]) {
-        segments.push(`M${c + margin},${r + margin}h1v1h-1z`);
+      if (modules[r][c] && !isFinderCell(r, c, size)) {
+        const x = (c + margin + pad + rad).toFixed(2);
+        const y = (r + margin + pad).toFixed(2);
+        segments.push(
+          `M${x},${y}h${edge}a${rad},${rad} 0 0 1 ${rad},${rad}v${edge}a${rad},${rad} 0 0 1 -${rad},${rad}h-${edge}a${rad},${rad} 0 0 1 -${rad},-${rad}v-${edge}a${rad},${rad} 0 0 1 ${rad},-${rad}z`
+        );
       }
     }
   }
@@ -519,7 +586,6 @@ export function createQrSvgElement(text, options = {}) {
   const fg = document.createElementNS(svgNS, "path");
   fg.setAttribute("d", segments.join(""));
   fg.setAttribute("fill", "#060913");
-  fg.setAttribute("shape-rendering", "crispEdges");
   svg.appendChild(fg);
 
   return svg;

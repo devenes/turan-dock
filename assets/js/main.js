@@ -11,6 +11,8 @@ let activeConfig = profile;
 let uiInitialized = false;
 let lastAnnouncement = "";
 let supportsDisplayTransition;
+let locationClockTimer = null;
+let locationClockInterval = null;
 const feedbackTimers = new WeakMap();
 
 /**
@@ -694,6 +696,74 @@ function renderMetadata(config) {
 }
 
 /**
+ * Formats the current wall-clock time for an IANA time zone (e.g. `Europe/Istanbul`),
+ * using native `Temporal` when available and falling back to `Intl.DateTimeFormat`.
+ *
+ * @param {string} timeZone
+ * @returns {string | null}
+ */
+function formatLocalTime(timeZone) {
+  if (typeof timeZone !== "string" || !timeZone.trim()) {
+    return null;
+  }
+  const tz = timeZone.trim();
+  try {
+    if (
+      typeof globalThis.Temporal !== "undefined" &&
+      typeof globalThis.Temporal.Now?.zonedDateTimeISO === "function"
+    ) {
+      return globalThis.Temporal.Now.zonedDateTimeISO(tz).toLocaleString(
+        "en-GB",
+        { hour: "2-digit", minute: "2-digit", hour12: false }
+      );
+    }
+    return new Intl.DateTimeFormat("en-GB", {
+      timeZone: tz,
+      hour: "2-digit",
+      minute: "2-digit",
+      hour12: false,
+    }).format(new Date());
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Keeps the live local clock aligned to minute boundaries without busy polling.
+ *
+ * @param {HTMLTimeElement} timeEl
+ * @param {string} timeZone
+ */
+function startLocationClock(timeEl, timeZone) {
+  clearTimeout(locationClockTimer);
+  clearInterval(locationClockInterval);
+  locationClockTimer = null;
+  locationClockInterval = null;
+
+  const tick = () => {
+    if (!timeEl.isConnected) {
+      clearTimeout(locationClockTimer);
+      clearInterval(locationClockInterval);
+      return;
+    }
+    const formatted = formatLocalTime(timeZone);
+    if (formatted) {
+      timeEl.textContent = formatted;
+      timeEl.dateTime = formatted;
+      timeEl.setAttribute("aria-label", `Local time ${formatted}`);
+    }
+  };
+
+  tick();
+
+  const msToNextMinute = 60_000 - (Date.now() % 60_000) + 50;
+  locationClockTimer = setTimeout(() => {
+    tick();
+    locationClockInterval = setInterval(tick, 60_000);
+  }, msToNextMinute);
+}
+
+/**
  * Renders the profile header section safely using textContent and validated attributes.
  *
  * @param {typeof profile} config
@@ -790,8 +860,12 @@ function renderProfileHeader(config) {
     badgesContainer.hidden = badgesContainer.childElementCount === 0;
   }
 
-  // 5. Optional location
+  // 5. Optional location + live local clock
   if (locationEl) {
+    clearTimeout(locationClockTimer);
+    clearInterval(locationClockInterval);
+    locationClockTimer = null;
+    locationClockInterval = null;
     locationEl.replaceChildren();
     const locationText =
       typeof config?.location === "string" ? config.location.trim() : "";
@@ -803,6 +877,35 @@ function renderProfileHeader(config) {
       const textNode = document.createElement("span");
       textNode.textContent = locationText;
       locationEl.appendChild(textNode);
+
+      const timeZone =
+        typeof config?.timeZone === "string" ? config.timeZone.trim() : "";
+      const initialTime = formatLocalTime(timeZone);
+      if (initialTime) {
+        const sep = document.createElement("span");
+        sep.className = "location-sep";
+        sep.setAttribute("aria-hidden", "true");
+        sep.textContent = "•";
+
+        const statusWrap = document.createElement("span");
+        statusWrap.className = "location-status";
+
+        const dot = document.createElement("span");
+        dot.className = "location-dot";
+        dot.setAttribute("aria-hidden", "true");
+
+        const timeEl = document.createElement("time");
+        timeEl.id = "profile-local-time";
+        timeEl.className = "location-time";
+        timeEl.textContent = initialTime;
+        timeEl.dateTime = initialTime;
+        timeEl.setAttribute("aria-label", `Local time ${initialTime}`);
+
+        statusWrap.append(dot, timeEl);
+        locationEl.append(sep, statusWrap);
+        startLocationClock(timeEl, timeZone);
+      }
+
       locationEl.hidden = false;
     } else {
       locationEl.hidden = true;
@@ -825,6 +928,7 @@ function renderProfileHeader(config) {
  */
 function renderQuickActionsAndModal(config) {
   const actionsBar = document.getElementById("quick-actions");
+  const avatarFrame = document.getElementById("avatar-frame");
   const openQrBtn = document.getElementById("open-qr-btn");
   const saveVcardBtn = document.getElementById("save-vcard-btn");
   const copyEmailBtn = document.getElementById("copy-email-btn");
@@ -838,6 +942,15 @@ function renderQuickActionsAndModal(config) {
   const enableVcard = config?.contact?.enableVcard !== false;
   const email = resolveEmailAddress(config?.contact?.email);
   const enableEmail = config?.contact?.enableCopyEmail !== false && Boolean(email);
+
+  if (avatarFrame instanceof HTMLButtonElement) {
+    const displayName =
+      typeof config?.name === "string" && config.name.trim()
+        ? config.name.trim()
+        : "Profile";
+    avatarFrame.disabled = !enableQr;
+    avatarFrame.setAttribute("aria-label", `Share ${displayName}'s profile QR code`);
+  }
 
   if (openQrBtn) {
     openQrBtn.hidden = !enableQr;
@@ -1048,6 +1161,174 @@ function setupInteractiveHandlers() {
       const source = `<?xml version="1.0" encoding="UTF-8"?>\n${serializer.serializeToString(svgEl)}`;
       triggerBlobDownload(source, "enes-turan-qr.svg", "image/svg+xml;charset=utf-8");
       reportButtonCopyState(downloadQrBtn, true, "QR saved");
+    });
+  }
+
+  // 6. Refresh local clock immediately when returning to a backgrounded tab
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "visible") {
+      const timeEl = document.getElementById("profile-local-time");
+      const tz =
+        typeof activeConfig?.timeZone === "string"
+          ? activeConfig.timeZone.trim()
+          : "";
+      if (timeEl instanceof HTMLTimeElement && tz) {
+        startLocationClock(timeEl, tz);
+      }
+    }
+  });
+
+  // 7. Pointer spotlight, subtle avatar 3D tilt, and aurora depth parallax
+  setupPointerEffects();
+}
+
+/**
+ * Enhances fine-pointer desktop interactions with cursor-tracking card spotlights,
+ * gentle avatar perspective tilt, and subtle aurora parallax (skipped for touch & reduced motion).
+ */
+function setupPointerEffects() {
+  if (typeof window === "undefined" || typeof window.matchMedia !== "function") {
+    return;
+  }
+
+  const pointerQuery = window.matchMedia("(hover: hover) and (pointer: fine)");
+  const motionQuery = window.matchMedia("(prefers-reduced-motion: reduce)");
+  const isEnabled = () => pointerQuery.matches && !motionQuery.matches;
+
+  const auroraBg = document.querySelector(".aurora-bg");
+  const avatarFrame = document.getElementById("avatar-frame");
+  const rectCache = new WeakMap();
+
+  let activeSurface = null;
+  let pendingClientX = 0;
+  let pendingClientY = 0;
+  let rafId = 0;
+
+  const clearEffects = () => {
+    if (auroraBg instanceof HTMLElement) {
+      auroraBg.style.removeProperty("--parallax-x");
+      auroraBg.style.removeProperty("--parallax-y");
+    }
+    if (avatarFrame instanceof HTMLElement) {
+      avatarFrame.style.removeProperty("--tilt-x");
+      avatarFrame.style.removeProperty("--tilt-y");
+    }
+  };
+
+  motionQuery.addEventListener("change", () => {
+    if (!isEnabled()) {
+      clearEffects();
+    }
+  });
+
+  // Cache bounding rect when entering a spotlight-enabled card or button (avoids layout thrashing)
+  document.addEventListener(
+    "pointerover",
+    (event) => {
+      if (!isEnabled()) {
+        return;
+      }
+      const target =
+        event.target instanceof Element
+          ? event.target.closest(".link-card, .action-pill, .modal-btn")
+          : null;
+      if (target instanceof HTMLElement && target !== activeSurface) {
+        activeSurface = target;
+        rectCache.set(target, target.getBoundingClientRect());
+      } else if (!target) {
+        activeSurface = null;
+      }
+    },
+    { passive: true }
+  );
+
+  // Invalidate cached rects on viewport resize or scroll
+  const invalidateRect = () => {
+    if (activeSurface) {
+      rectCache.set(activeSurface, activeSurface.getBoundingClientRect());
+    }
+  };
+  window.addEventListener("resize", invalidateRect, { passive: true });
+  window.addEventListener("scroll", invalidateRect, { passive: true });
+
+  // Unified rAF-throttled pointermove for card spotlight + subtle aurora depth parallax
+  document.addEventListener(
+    "pointermove",
+    (event) => {
+      if (!isEnabled() || event.pointerType !== "mouse") {
+        return;
+      }
+      pendingClientX = event.clientX;
+      pendingClientY = event.clientY;
+      if (rafId) {
+        return;
+      }
+      rafId = requestAnimationFrame(() => {
+        rafId = 0;
+        if (!isEnabled()) {
+          return;
+        }
+        if (activeSurface && activeSurface.isConnected) {
+          let rect = rectCache.get(activeSurface);
+          if (!rect) {
+            rect = activeSurface.getBoundingClientRect();
+            rectCache.set(activeSurface, rect);
+          }
+          activeSurface.style.setProperty(
+            "--mouse-x",
+            `${(pendingClientX - rect.left).toFixed(1)}px`
+          );
+          activeSurface.style.setProperty(
+            "--mouse-y",
+            `${(pendingClientY - rect.top).toFixed(1)}px`
+          );
+        }
+
+        if (auroraBg instanceof HTMLElement && window.innerWidth > 0 && window.innerHeight > 0) {
+          const nx = pendingClientX / window.innerWidth - 0.5;
+          const ny = pendingClientY / window.innerHeight - 0.5;
+          auroraBg.style.setProperty("--parallax-x", `${(-nx * 26).toFixed(1)}px`);
+          auroraBg.style.setProperty("--parallax-y", `${(-ny * 20).toFixed(1)}px`);
+        }
+      });
+    },
+    { passive: true }
+  );
+
+  document.documentElement.addEventListener("pointerleave", () => {
+    activeSurface = null;
+    clearEffects();
+  });
+
+  // Gentle 3D magnetic tilt on avatar frame
+  if (avatarFrame instanceof HTMLElement) {
+    let avatarRect = null;
+    avatarFrame.addEventListener(
+      "pointerenter",
+      () => {
+        if (isEnabled()) {
+          avatarRect = avatarFrame.getBoundingClientRect();
+        }
+      },
+      { passive: true }
+    );
+    avatarFrame.addEventListener(
+      "pointermove",
+      (event) => {
+        if (!isEnabled() || event.pointerType !== "mouse" || !avatarRect) {
+          return;
+        }
+        const nx = (event.clientX - avatarRect.left) / avatarRect.width - 0.5;
+        const ny = (event.clientY - avatarRect.top) / avatarRect.height - 0.5;
+        avatarFrame.style.setProperty("--tilt-x", `${(-ny * 10).toFixed(2)}deg`);
+        avatarFrame.style.setProperty("--tilt-y", `${(nx * 10).toFixed(2)}deg`);
+      },
+      { passive: true }
+    );
+    avatarFrame.addEventListener("pointerleave", () => {
+      avatarRect = null;
+      avatarFrame.style.removeProperty("--tilt-x");
+      avatarFrame.style.removeProperty("--tilt-y");
     });
   }
 }

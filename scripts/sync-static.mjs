@@ -147,6 +147,7 @@ function buildIndexHtml(config) {
     typeof config?.avatar === "object" && config.avatar?.alt?.trim()
       ? config.avatar.alt.trim()
       : `${name} portrait`;
+  const enableQrModal = config?.contact?.enableQrModal !== false;
 
   const displayUrl = (() => {
     const u = new URL(canonicalUrl);
@@ -254,9 +255,12 @@ function buildIndexHtml(config) {
   <meta name="theme-color" content="#060913">
 
   <link rel="canonical" href="${escapeHtml(canonicalUrl)}">
+  <link rel="manifest" href="./manifest.webmanifest">
   <link rel="alternate" type="text/plain" href="./llms.txt" title="LLM Profile Summary">
   <link rel="icon" href="./favicon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" sizes="180x180" href="./apple-touch-icon.png">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 
   <!-- Open Graph -->
   <meta property="og:type" content="website">
@@ -298,8 +302,18 @@ ${jsonLd}
   <div class="page-shell">
     <main class="profile-main" id="main-content">
       <section class="profile-header" aria-labelledby="profile-name">
-        <div class="avatar-frame" id="avatar-frame">
-          <div class="avatar-ring" aria-hidden="true"></div>
+        ${
+          enableQrModal
+            ? `<button
+          type="button"
+          class="avatar-frame"
+          id="avatar-frame"
+          command="show-modal"
+          commandfor="qr-dialog"
+          aria-label="Share ${escapeHtml(name)}'s profile QR code"
+          data-umami-event="Avatar: QR &amp; Share"
+        >
+          <span class="avatar-ring" aria-hidden="true"></span>
           <img
             id="profile-avatar"
             class="profile-avatar"
@@ -309,7 +323,20 @@ ${jsonLd}
             height="116"
             fetchpriority="high"
           >
-        </div>
+        </button>`
+            : `<div class="avatar-frame" id="avatar-frame">
+          <span class="avatar-ring" aria-hidden="true"></span>
+          <img
+            id="profile-avatar"
+            class="profile-avatar"
+            src="${escapeHtml(avatarSrc)}"
+            alt="${escapeHtml(avatarAlt)}"
+            width="116"
+            height="116"
+            fetchpriority="high"
+          >
+        </div>`
+        }
 
         <h1 id="profile-name" class="profile-name">${escapeHtml(name)}</h1>
 
@@ -545,12 +572,50 @@ Sitemap: ${sitemapUrl}
 `;
 }
 
+function buildManifestJson(config) {
+  const name = config?.name?.trim() || "Profile";
+  const headline = config?.headline?.trim() || "";
+  const fullName =
+    config?.seo?.title?.trim() || (headline ? `${name} — ${headline}` : name);
+  const description =
+    config?.seo?.description?.trim() || config?.description?.trim() || fullName;
+
+  return `${JSON.stringify(
+    {
+      name: fullName,
+      short_name: name,
+      description,
+      start_url: "./",
+      display: "standalone",
+      background_color: "#060913",
+      theme_color: "#060913",
+      icons: [
+        {
+          src: "./favicon.svg",
+          sizes: "any",
+          type: "image/svg+xml",
+          purpose: "any",
+        },
+        {
+          src: "./apple-touch-icon.png",
+          sizes: "180x180",
+          type: "image/png",
+          purpose: "any",
+        },
+      ],
+    },
+    null,
+    2
+  )}\n`;
+}
+
 const checkMode = process.argv.includes("--check");
 const targets = [
   { relPath: "index.html", content: buildIndexHtml(profile) },
   { relPath: "llms.txt", content: buildLlmsTxt(profile) },
   { relPath: "sitemap.xml", content: buildSitemapXml(profile) },
   { relPath: "robots.txt", content: buildRobotsTxt(profile) },
+  { relPath: "manifest.webmanifest", content: buildManifestJson(profile) },
 ];
 
 let drifted = false;

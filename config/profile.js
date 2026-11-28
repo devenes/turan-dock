@@ -28,6 +28,8 @@ export const profile = {
 
   location: "Istanbul, Türkiye",
 
+  timeZone: "Europe/Istanbul",
+
   description: "",
 
   avatar: {
