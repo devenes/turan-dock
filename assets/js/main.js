@@ -11,8 +11,6 @@ let activeConfig = profile;
 let uiInitialized = false;
 let lastAnnouncement = "";
 let supportsDisplayTransition;
-let locationClockTimer = null;
-let locationClockInterval = null;
 const feedbackTimers = new WeakMap();
 
 /**
@@ -696,74 +694,6 @@ function renderMetadata(config) {
 }
 
 /**
- * Formats the current wall-clock time for an IANA time zone (e.g. `Europe/Istanbul`),
- * using native `Temporal` when available and falling back to `Intl.DateTimeFormat`.
- *
- * @param {string} timeZone
- * @returns {string | null}
- */
-function formatLocalTime(timeZone) {
-  if (typeof timeZone !== "string" || !timeZone.trim()) {
-    return null;
-  }
-  const tz = timeZone.trim();
-  try {
-    if (
-      typeof globalThis.Temporal !== "undefined" &&
-      typeof globalThis.Temporal.Now?.zonedDateTimeISO === "function"
-    ) {
-      return globalThis.Temporal.Now.zonedDateTimeISO(tz).toLocaleString(
-        "en-GB",
-        { hour: "2-digit", minute: "2-digit", hour12: false }
-      );
-    }
-    return new Intl.DateTimeFormat("en-GB", {
-      timeZone: tz,
-      hour: "2-digit",
-      minute: "2-digit",
-      hour12: false,
-    }).format(new Date());
-  } catch {
-    return null;
-  }
-}
-
-/**
- * Keeps the live local clock aligned to minute boundaries without busy polling.
- *
- * @param {HTMLTimeElement} timeEl
- * @param {string} timeZone
- */
-function startLocationClock(timeEl, timeZone) {
-  clearTimeout(locationClockTimer);
-  clearInterval(locationClockInterval);
-  locationClockTimer = null;
-  locationClockInterval = null;
-
-  const tick = () => {
-    if (!timeEl.isConnected) {
-      clearTimeout(locationClockTimer);
-      clearInterval(locationClockInterval);
-      return;
-    }
-    const formatted = formatLocalTime(timeZone);
-    if (formatted) {
-      timeEl.textContent = formatted;
-      timeEl.dateTime = formatted;
-      timeEl.setAttribute("aria-label", `Local time ${formatted}`);
-    }
-  };
-
-  tick();
-
-  const msToNextMinute = 60_000 - (Date.now() % 60_000) + 50;
-  locationClockTimer = setTimeout(() => {
-    tick();
-    locationClockInterval = setInterval(tick, 60_000);
-  }, msToNextMinute);
-}
-
-/**
  * Renders the profile header section safely using textContent and validated attributes.
  *
  * @param {typeof profile} config
@@ -860,12 +790,8 @@ function renderProfileHeader(config) {
     badgesContainer.hidden = badgesContainer.childElementCount === 0;
   }
 
-  // 5. Optional location + live local clock
+  // 5. Optional location
   if (locationEl) {
-    clearTimeout(locationClockTimer);
-    clearInterval(locationClockInterval);
-    locationClockTimer = null;
-    locationClockInterval = null;
     locationEl.replaceChildren();
     const locationText =
       typeof config?.location === "string" ? config.location.trim() : "";
@@ -877,35 +803,6 @@ function renderProfileHeader(config) {
       const textNode = document.createElement("span");
       textNode.textContent = locationText;
       locationEl.appendChild(textNode);
-
-      const timeZone =
-        typeof config?.timeZone === "string" ? config.timeZone.trim() : "";
-      const initialTime = formatLocalTime(timeZone);
-      if (initialTime) {
-        const sep = document.createElement("span");
-        sep.className = "location-sep";
-        sep.setAttribute("aria-hidden", "true");
-        sep.textContent = "•";
-
-        const statusWrap = document.createElement("span");
-        statusWrap.className = "location-status";
-
-        const dot = document.createElement("span");
-        dot.className = "location-dot";
-        dot.setAttribute("aria-hidden", "true");
-
-        const timeEl = document.createElement("time");
-        timeEl.id = "profile-local-time";
-        timeEl.className = "location-time";
-        timeEl.textContent = initialTime;
-        timeEl.dateTime = initialTime;
-        timeEl.setAttribute("aria-label", `Local time ${initialTime}`);
-
-        statusWrap.append(dot, timeEl);
-        locationEl.append(sep, statusWrap);
-        startLocationClock(timeEl, timeZone);
-      }
-
       locationEl.hidden = false;
     } else {
       locationEl.hidden = true;
@@ -1164,21 +1061,7 @@ function setupInteractiveHandlers() {
     });
   }
 
-  // 6. Refresh local clock immediately when returning to a backgrounded tab
-  document.addEventListener("visibilitychange", () => {
-    if (document.visibilityState === "visible") {
-      const timeEl = document.getElementById("profile-local-time");
-      const tz =
-        typeof activeConfig?.timeZone === "string"
-          ? activeConfig.timeZone.trim()
-          : "";
-      if (timeEl instanceof HTMLTimeElement && tz) {
-        startLocationClock(timeEl, tz);
-      }
-    }
-  });
-
-  // 7. Pointer spotlight, subtle avatar 3D tilt, and aurora depth parallax
+  // 6. Pointer spotlight, subtle avatar 3D tilt, and aurora depth parallax
   setupPointerEffects();
 }
 

@@ -380,39 +380,12 @@ body {
 .profile-location {
   margin: 0.7rem 0 0;
   display: inline-flex;
-  flex-wrap: wrap;
   align-items: center;
   justify-content: center;
   gap: 0.375rem;
   font-size: 0.9rem;
   color: var(--text-muted);
   line-height: 1.4;
-}
-
-.location-sep {
-  opacity: 0.45;
-  margin-inline: 0.1rem;
-}
-
-.location-status {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.375rem;
-}
-
-.location-dot {
-  width: 0.425rem;
-  height: 0.425rem;
-  border-radius: 50%;
-  background-color: var(--accent-teal);
-  box-shadow: 0 0 8px rgba(45, 212, 191, 0.65);
-  flex-shrink: 0;
-}
-
-.location-time {
-  font-variant-numeric: tabular-nums;
-  color: var(--text-secondary);
-  font-weight: 500;
 }
 
 .location-icon {
@@ -1259,10 +1232,6 @@ dialog::backdrop {
     animation: badge-sheen 1.4s var(--ease-out) 0.9s 1 both;
   }
 
-  .location-dot {
-    animation: status-pulse 3.2s ease-in-out infinite alternate;
-  }
-
   .link-card {
     transition:
       transform 0.42s var(--ease-spring),
@@ -1522,17 +1491,6 @@ dialog::backdrop {
   }
 }
 
-@keyframes status-pulse {
-  0% {
-    opacity: 0.55;
-    scale: 0.9;
-  }
-  100% {
-    opacity: 1;
-    scale: 1.1;
-  }
-}
-
 /* ==========================================================================
    Responsive Adjustments (Mobile-first)
    ========================================================================== */
@@ -1583,7 +1541,6 @@ dialog::backdrop {
 @media (forced-colors: active) {
   .aurora-bg,
   .avatar-ring,
-  .location-dot,
   .badge-pill::after,
   .link-card::before,
   .link-card::after,
