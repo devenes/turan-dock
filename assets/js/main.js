@@ -1069,13 +1069,15 @@ function setupInteractiveHandlers() {
     });
   }
 
-  // 6. Pointer spotlight, subtle avatar 3D tilt, and aurora depth parallax
+  // 6. Interactive 3D avatar motion (desktop mouse, Android gyroscope, iOS touch/scroll) & card spotlights
   setupPointerEffects();
 }
 
 /**
- * Enhances fine-pointer desktop interactions with cursor-tracking card spotlights,
- * gentle avatar perspective tilt, and subtle aurora parallax (skipped for touch & reduced motion).
+ * Drives interactive motion across desktop and mobile without adding extra UI or permission prompts:
+ * - Desktop (fine pointer): cursor-tracking card spotlights, aurora parallax, and 3D avatar hover tilt
+ * - Android / sensor-ready mobile: automatic gyroscope (`deviceorientation`) 3D avatar tilt
+ * - iOS / touch fallback: zero-popup passive touch-drag & scroll 3D avatar motion
  */
 function setupPointerEffects() {
   if (typeof window === "undefined" || typeof window.matchMedia !== "function") {
@@ -1084,7 +1086,8 @@ function setupPointerEffects() {
 
   const pointerQuery = window.matchMedia("(hover: hover) and (pointer: fine)");
   const motionQuery = window.matchMedia("(prefers-reduced-motion: reduce)");
-  const isEnabled = () => pointerQuery.matches && !motionQuery.matches;
+  const isFinePointer = () => pointerQuery.matches && !motionQuery.matches;
+  const isMotionAllowed = () => !motionQuery.matches;
 
   const auroraBg = document.querySelector(".aurora-bg");
   const avatarFrame = document.getElementById("avatar-frame");
@@ -1093,9 +1096,93 @@ function setupPointerEffects() {
   let activeSurface = null;
   let pendingClientX = 0;
   let pendingClientY = 0;
-  let rafId = 0;
+  let pointerRafId = 0;
+
+  // Smoothed 3D avatar state driven by mouse hover, Android gyro, or iOS touch/scroll
+  const avatarState = {
+    currentX: 0,
+    currentY: 0,
+    currentShiftX: 0,
+    currentShiftY: 0,
+    targetX: 0,
+    targetY: 0,
+    targetShiftX: 0,
+    targetShiftY: 0,
+    rafId: 0,
+  };
+
+  const clamp = (value, min, max) => Math.min(max, Math.max(min, value));
+
+  const renderAvatarFrame = () => {
+    avatarState.rafId = 0;
+    if (!(avatarFrame instanceof HTMLElement) || !isMotionAllowed()) {
+      return;
+    }
+
+    const factor = 0.14;
+    avatarState.currentX += (avatarState.targetX - avatarState.currentX) * factor;
+    avatarState.currentY += (avatarState.targetY - avatarState.currentY) * factor;
+    avatarState.currentShiftX +=
+      (avatarState.targetShiftX - avatarState.currentShiftX) * factor;
+    avatarState.currentShiftY +=
+      (avatarState.targetShiftY - avatarState.currentShiftY) * factor;
+
+    const settled =
+      Math.abs(avatarState.targetX - avatarState.currentX) < 0.02 &&
+      Math.abs(avatarState.targetY - avatarState.currentY) < 0.02 &&
+      Math.abs(avatarState.targetShiftX - avatarState.currentShiftX) < 0.02 &&
+      Math.abs(avatarState.targetShiftY - avatarState.currentShiftY) < 0.02;
+
+    if (settled) {
+      avatarState.currentX = avatarState.targetX;
+      avatarState.currentY = avatarState.targetY;
+      avatarState.currentShiftX = avatarState.targetShiftX;
+      avatarState.currentShiftY = avatarState.targetShiftY;
+    }
+
+    avatarFrame.style.setProperty("--tilt-x", `${avatarState.currentX.toFixed(2)}deg`);
+    avatarFrame.style.setProperty("--tilt-y", `${avatarState.currentY.toFixed(2)}deg`);
+    avatarFrame.style.setProperty(
+      "--tilt-shift-x",
+      `${avatarState.currentShiftX.toFixed(2)}px`
+    );
+    avatarFrame.style.setProperty(
+      "--tilt-shift-y",
+      `${avatarState.currentShiftY.toFixed(2)}px`
+    );
+
+    if (!settled) {
+      avatarState.rafId = requestAnimationFrame(renderAvatarFrame);
+    }
+  };
+
+  const setAvatarTarget = (tiltX, tiltY, shiftX = 0, shiftY = 0) => {
+    if (!(avatarFrame instanceof HTMLElement) || !isMotionAllowed()) {
+      return;
+    }
+    avatarState.targetX = tiltX;
+    avatarState.targetY = tiltY;
+    avatarState.targetShiftX = shiftX;
+    avatarState.targetShiftY = shiftY;
+    if (!avatarState.rafId) {
+      avatarState.rafId = requestAnimationFrame(renderAvatarFrame);
+    }
+  };
 
   const clearEffects = () => {
+    if (avatarState.rafId) {
+      cancelAnimationFrame(avatarState.rafId);
+      avatarState.rafId = 0;
+    }
+    avatarState.currentX = 0;
+    avatarState.currentY = 0;
+    avatarState.currentShiftX = 0;
+    avatarState.currentShiftY = 0;
+    avatarState.targetX = 0;
+    avatarState.targetY = 0;
+    avatarState.targetShiftX = 0;
+    avatarState.targetShiftY = 0;
+
     if (auroraBg instanceof HTMLElement) {
       auroraBg.style.removeProperty("--parallax-x");
       auroraBg.style.removeProperty("--parallax-y");
@@ -1103,11 +1190,13 @@ function setupPointerEffects() {
     if (avatarFrame instanceof HTMLElement) {
       avatarFrame.style.removeProperty("--tilt-x");
       avatarFrame.style.removeProperty("--tilt-y");
+      avatarFrame.style.removeProperty("--tilt-shift-x");
+      avatarFrame.style.removeProperty("--tilt-shift-y");
     }
   };
 
   motionQuery.addEventListener("change", () => {
-    if (!isEnabled()) {
+    if (!isMotionAllowed()) {
       clearEffects();
     }
   });
@@ -1116,7 +1205,7 @@ function setupPointerEffects() {
   document.addEventListener(
     "pointerover",
     (event) => {
-      if (!isEnabled()) {
+      if (!isFinePointer()) {
         return;
       }
       const target =
@@ -1142,21 +1231,21 @@ function setupPointerEffects() {
   window.addEventListener("resize", invalidateRect, { passive: true });
   window.addEventListener("scroll", invalidateRect, { passive: true });
 
-  // Unified rAF-throttled pointermove for card spotlight + subtle aurora depth parallax
+  // Unified rAF-throttled pointermove for desktop card spotlight + subtle aurora depth parallax
   document.addEventListener(
     "pointermove",
     (event) => {
-      if (!isEnabled() || event.pointerType !== "mouse") {
+      if (!isFinePointer() || event.pointerType !== "mouse") {
         return;
       }
       pendingClientX = event.clientX;
       pendingClientY = event.clientY;
-      if (rafId) {
+      if (pointerRafId) {
         return;
       }
-      rafId = requestAnimationFrame(() => {
-        rafId = 0;
-        if (!isEnabled()) {
+      pointerRafId = requestAnimationFrame(() => {
+        pointerRafId = 0;
+        if (!isFinePointer()) {
           return;
         }
         if (activeSurface && activeSurface.isConnected) {
@@ -1191,13 +1280,13 @@ function setupPointerEffects() {
     clearEffects();
   });
 
-  // Gentle 3D magnetic tilt on avatar frame
+  // 1. Desktop mouse 3D tilt on avatar frame
   if (avatarFrame instanceof HTMLElement) {
     let avatarRect = null;
     avatarFrame.addEventListener(
       "pointerenter",
       () => {
-        if (isEnabled()) {
+        if (isFinePointer()) {
           avatarRect = avatarFrame.getBoundingClientRect();
         }
       },
@@ -1206,22 +1295,146 @@ function setupPointerEffects() {
     avatarFrame.addEventListener(
       "pointermove",
       (event) => {
-        if (!isEnabled() || event.pointerType !== "mouse" || !avatarRect) {
+        if (!isFinePointer() || event.pointerType !== "mouse" || !avatarRect) {
           return;
         }
         const nx = (event.clientX - avatarRect.left) / avatarRect.width - 0.5;
         const ny = (event.clientY - avatarRect.top) / avatarRect.height - 0.5;
-        avatarFrame.style.setProperty("--tilt-x", `${(-ny * 10).toFixed(2)}deg`);
-        avatarFrame.style.setProperty("--tilt-y", `${(nx * 10).toFixed(2)}deg`);
+        setAvatarTarget(-ny * 14, nx * 14, nx * 4, ny * 4);
       },
       { passive: true }
     );
     avatarFrame.addEventListener("pointerleave", () => {
       avatarRect = null;
-      avatarFrame.style.removeProperty("--tilt-x");
-      avatarFrame.style.removeProperty("--tilt-y");
+      setAvatarTarget(0, 0, 0, 0);
     });
   }
+
+  // 2. Android / automatic gyroscope 3D avatar tilt (never triggers iOS permission prompts)
+  let hasGyroData = false;
+  const requiresExplicitSensorPermission =
+    typeof window.DeviceOrientationEvent !== "undefined" &&
+    typeof window.DeviceOrientationEvent.requestPermission === "function";
+
+  if ("DeviceOrientationEvent" in window && !requiresExplicitSensorPermission) {
+    let baseGamma = null;
+    let baseBeta = null;
+
+    window.addEventListener(
+      "deviceorientation",
+      (event) => {
+        if (!isMotionAllowed() || pointerQuery.matches) {
+          return;
+        }
+        if (typeof event.gamma !== "number" || typeof event.beta !== "number") {
+          return;
+        }
+
+        hasGyroData = true;
+        if (baseGamma === null || baseBeta === null) {
+          baseGamma = clamp(event.gamma, -20, 20);
+          baseBeta = clamp(event.beta, 15, 75);
+        }
+
+        const deltaGamma = clamp(event.gamma - baseGamma, -30, 30);
+        const deltaBeta = clamp(event.beta - baseBeta, -28, 28);
+
+        const tiltY = clamp(deltaGamma * 0.6, -18, 18);
+        const tiltX = clamp(-deltaBeta * 0.42, -12, 12);
+        const shiftX = clamp(deltaGamma * 0.28, -8, 8);
+        const shiftY = clamp(deltaBeta * 0.18, -5, 5);
+
+        setAvatarTarget(tiltX, tiltY, shiftX, shiftY);
+
+        if (auroraBg instanceof HTMLElement) {
+          auroraBg.style.setProperty(
+            "--parallax-x",
+            `${clamp(-deltaGamma * 0.45, -14, 14).toFixed(1)}px`
+          );
+          auroraBg.style.setProperty(
+            "--parallax-y",
+            `${clamp(-deltaBeta * 0.35, -10, 10).toFixed(1)}px`
+          );
+        }
+      },
+      { passive: true }
+    );
+  }
+
+  // 3. Zero-popup touch-drag & scroll 3D fallback (active on iOS & touch devices without gyro)
+  let touchStartX = 0;
+  let touchStartY = 0;
+  let isTouching = false;
+  let scrollResetTimer = null;
+
+  document.addEventListener(
+    "touchstart",
+    (event) => {
+      if (!isMotionAllowed() || hasGyroData || event.touches.length === 0) {
+        return;
+      }
+      isTouching = true;
+      touchStartX = event.touches[0].clientX;
+      touchStartY = event.touches[0].clientY;
+    },
+    { passive: true }
+  );
+
+  document.addEventListener(
+    "touchmove",
+    (event) => {
+      if (!isMotionAllowed() || hasGyroData || !isTouching || event.touches.length === 0) {
+        return;
+      }
+      const touch = event.touches[0];
+      const dx = touch.clientX - touchStartX;
+      const dy = touch.clientY - touchStartY;
+      const nx = window.innerWidth > 0 ? clamp(dx / (window.innerWidth * 0.32), -1, 1) : 0;
+      const ny = window.innerHeight > 0 ? clamp(dy / (window.innerHeight * 0.32), -1, 1) : 0;
+
+      setAvatarTarget(-ny * 11, nx * 16, nx * 7, ny * 4);
+    },
+    { passive: true }
+  );
+
+  const endTouchTilt = () => {
+    if (!isTouching) {
+      return;
+    }
+    isTouching = false;
+    if (!hasGyroData) {
+      setAvatarTarget(0, 0, 0, 0);
+    }
+  };
+  document.addEventListener("touchend", endTouchTilt, { passive: true });
+  document.addEventListener("touchcancel", endTouchTilt, { passive: true });
+
+  window.addEventListener(
+    "scroll",
+    () => {
+      if (!isMotionAllowed() || hasGyroData || isTouching || pointerQuery.matches) {
+        return;
+      }
+      const maxScroll = Math.max(
+        1,
+        document.documentElement.scrollHeight - window.innerHeight
+      );
+      const progress = clamp(window.scrollY / maxScroll, 0, 1);
+      const swayY = Math.sin(progress * Math.PI * 2) * 12;
+      const tiltX = clamp((progress - 0.5) * -14, -9, 9);
+      const shiftX = Math.sin(progress * Math.PI * 2) * 5;
+
+      setAvatarTarget(tiltX, swayY, shiftX, 0);
+
+      clearTimeout(scrollResetTimer);
+      scrollResetTimer = setTimeout(() => {
+        if (!isTouching && !hasGyroData) {
+          setAvatarTarget(0, 0, 0, 0);
+        }
+      }, 650);
+    },
+    { passive: true }
+  );
 }
 
 /**

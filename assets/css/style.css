@@ -1238,16 +1238,27 @@ dialog::backdrop {
     animation: fade-in 0.7s ease 0.35s both;
   }
 
-  /* 4 & 5. Tactile spring hover lift, micro-press, arrow shift & interactive avatar tilt */
+  /* 4 & 5. Tactile spring hover lift, micro-press, arrow shift & 3D avatar depth */
   .avatar-frame {
+    transform-style: preserve-3d;
+    translate: var(--tilt-shift-x, 0px) var(--tilt-shift-y, 0px);
+    scale: 1;
+    transform: perspective(520px) rotateX(var(--tilt-x, 0deg)) rotateY(var(--tilt-y, 0deg));
     transition:
-      transform 0.36s var(--ease-spring),
       scale 0.28s var(--ease-spring),
       box-shadow 0.26s ease;
   }
 
+  .avatar-ring {
+    transform: translateZ(-2px);
+  }
+
+  .profile-avatar {
+    transform: translateZ(8px);
+  }
+
   .avatar-frame:hover:not(:disabled) {
-    transform: perspective(480px) rotateX(var(--tilt-x, 0deg)) rotateY(var(--tilt-y, 0deg)) scale(1.03);
+    scale: 1.035;
   }
 
   .avatar-frame:active:not(:disabled) {
