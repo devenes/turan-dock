@@ -23,6 +23,7 @@ export const profile = {
     {
       label: "Google Developer Expert",
       icon: "sparkle",
+      url: "https://me.developers.google.com/u/enesturan",
     },
   ],
 

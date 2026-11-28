@@ -767,8 +767,16 @@ function renderProfileHeader(config) {
         continue;
       }
 
-      const pill = document.createElement("span");
-      pill.className = "badge-pill";
+      const badgeUrl =
+        typeof entry === "object" ? validateExternalUrl(entry?.url) : null;
+      const pill = document.createElement(badgeUrl ? "a" : "span");
+      pill.className = badgeUrl ? "badge-pill badge-pill--link" : "badge-pill";
+      if (badgeUrl) {
+        pill.href = badgeUrl;
+        pill.target = "_blank";
+        pill.rel = "noopener noreferrer";
+        pill.setAttribute("data-umami-event", `Badge: ${label}`);
+      }
 
       const iconName =
         typeof entry === "object" && typeof entry?.icon === "string"

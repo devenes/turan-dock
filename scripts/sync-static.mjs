@@ -159,6 +159,8 @@ function buildIndexHtml(config) {
       const label =
         typeof entry === "string" ? entry.trim() : entry?.label?.trim() || "";
       if (!label) return "";
+      const badgeUrl =
+        typeof entry === "object" ? validateExternalUrl(entry?.url) : null;
       const iconName =
         typeof entry === "object" && typeof entry?.icon === "string"
           ? entry.icon.trim()
@@ -166,6 +168,9 @@ function buildIndexHtml(config) {
       const iconHtml = iconName
         ? `<img class="badge-icon" src="${escapeHtml(resolveIconPath(iconName))}" alt="" width="15" height="15" decoding="async" aria-hidden="true">`
         : "";
+      if (badgeUrl) {
+        return `          <a class="badge-pill badge-pill--link" href="${escapeHtml(badgeUrl)}" target="_blank" rel="noopener noreferrer" data-umami-event="${escapeHtml(`Badge: ${label}`)}">${iconHtml}<span>${escapeHtml(label)}</span></a>`;
+      }
       return `          <span class="badge-pill">${iconHtml}<span>${escapeHtml(label)}</span></span>`;
     })
     .filter(Boolean)
